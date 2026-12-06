@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>14. v304新機能統合検証 (標準ダイアログ制御 / キー送信 / NetworkIdle待機)</title>
+    <style>
+        body { font-family: "Meiryo", sans-serif; margin: 14px 20px; line-height: 1.5; color: #333; background-color: #f5f5f5; }
+        .container { max-width: 920px; margin: 0 auto 14px auto; padding: 16px 22px; border: 1px solid #ddd; border-radius: 8px; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.04); }
+        h2 { margin: 0 0 8px 0; font-size: 16px; color: #1e3a8a; border-left: 5px solid #0078d4; padding-left: 10px; }
+        p.desc { margin: 0 0 12px 0; font-size: 13px; color: #555; }
+        .row { margin-bottom: 10px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .lbl { display: inline-block; width: 170px; font-weight: bold; font-size: 13px; color: #1e293b; }
+        input[type="text"] { padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 13px; font-family: inherit; }
+        button.btn { padding: 7px 14px; cursor: pointer; background-color: #0078d4; color: white; border: none; border-radius: 4px; font-weight: bold; font-size: 13px; }
+        button.btn-warn { background-color: #d97706; }
+        button.btn-sec { background-color: #475569; }
+        .status-box { margin-top: 8px; padding: 8px 12px; border-radius: 5px; background: #f8fafc; border: 1px solid #cbd5e1; font-size: 13px; font-weight: bold; color: #0f172a; }
+        .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-family: Consolas, monospace; background: #e0f2fe; color: #0369a1; }
+    </style>
+</head>
+<body>
+    <!-- [セクション1] ブラウザ標準ダイアログ (alert / confirm / prompt) の自動捕捉・自動応答 -->
+    <div class="container">
+        <h2>1. ブラウザ標準ダイアログ（alert / confirm / prompt）自動応答テスト</h2>
+        <p class="desc">
+            JavaScriptの標準ダイアログを発火します。<code>Enable-WebDialogHandler</code> により画面を止めずに自動応答（Accept / Dismiss / Prompt入力）し、<code>Get-WebDialogText</code> でメッセージ本文を取得できるか検証します。
+        </p>
+        <div class="row">
+            <button id="btnAlert" class="btn" onclick="triggerAlert();">① Alert発火</button>
+            <button id="btnConfirm" class="btn btn-warn" onclick="triggerConfirm();">② Confirm発火 (OK/Cancel分岐)</button>
+            <button id="btnPrompt" class="btn btn-sec" onclick="triggerPrompt();">③ Prompt発火 (テキスト入力)</button>
+        </div>
+        <div class="status-box">
+            ダイアログ実行結果: <span id="dialogResult" style="color:#0284c7;">未実行</span>
+        </div>
+    </div>
+
+    <!-- [セクション2] Send-WebKey（キー送信）＋ Wait-WebNetworkIdle（非同期通信静止待機） -->
+    <div class="container">
+        <h2>2. ブラウザ内キー送信 (Send-WebKey) ＆ 非同期通信静止待機 (Wait-WebNetworkIdle)</h2>
+        <p class="desc">
+            所属コードを入力して <code>Enter</code> キーを送信すると、ローディングマスクを出さずに裏側で非同期通信（<code>fetch</code> / 約1.2秒のサーバー応答遅延）が走ります。固定 <code>Sleep</code> を使わず <code>Wait-WebNetworkIdle</code> で通信完了直後に所属名称を取得できるか検証します。
+        </p>
+        <div class="row">
+            <label class="lbl" for="txtDeptCode">所属コード (Enterで検索):</label>
+            <input type="text" id="txtDeptCode" value="" placeholder="例: 10020 入力後にEnter" style="width:180px;"
+                   onkeydown="handleDeptKeyDown(event);">
+            <span class="badge">対応キー: Enter (検索発火) / F8 (ショートカット検証)</span>
+        </div>
+        <div class="row">
+            <label class="lbl" for="txtDeptName">取得された所属名称 (Ajax):</label>
+            <input type="text" id="txtDeptName" value="（未取得）" readonly style="width:320px; background-color:#f1f5f9; font-weight:bold; color:#15803d;">
+        </div>
+        <div class="status-box">
+            非同期通信ステータス: <span id="netStatus" style="color:#64748b;">待機中</span>
+            ｜ キーイベント検知: <span id="keyTestResult" style="color:#7c3aed;">なし</span>
+        </div>
+    </div>
+
+    <script>
+        // --- [セクション1] ダイアログ発火関数群 ---
+        function triggerAlert() {
+            window.alert('【確認】伝票番号: 2026-0099 を一時保存しました。');
+            document.getElementById('dialogResult').innerText = 'Alert完了';
+        }
+
+        function triggerConfirm() {
+            const isOk = window.confirm('【重要】歳出予算データを確定登録しますか？');
+            const resEl = document.getElementById('dialogResult');
+            if (isOk) {
+                resEl.style.color = '#15803d';
+                resEl.innerText = 'Confirm結果: 承認(OK)';
+            } else {
+                resEl.style.color = '#dc2626';
+                resEl.innerText = 'Confirm結果: 却下(Cancel)';
+            }
+        }
+
+        function triggerPrompt() {
+            const val = window.prompt('承認者の所属コードを入力してください:', '10020');
+            const resEl = document.getElementById('dialogResult');
+            resEl.style.color = '#0369a1';
+            resEl.innerText = 'Prompt結果: ' + (val !== null ? val : '(キャンセル)');
+        }
+
+        // --- [セクション2] キーイベント検知 ＆ 非同期通信(fetch)シミュレーション ---
+        const deptMaster = {
+            '10020': '経営課（予算枠: 18,500千円）',
+            '15005': '防災課（予算枠: 42,000千円）',
+            '20010': '財政課（予算枠: 95,000千円）'
+        };
+
+        function handleDeptKeyDown(e) {
+            const keyInfo = e.key + ' (keyCode=' + e.keyCode + ')';
+            document.getElementById('keyTestResult').innerText = keyInfo;
+
+            // Enterキー (keyCode=13) で非同期マスタ検索を開始
+            if (e.key === 'Enter' || e.keyCode === 13) {
+                e.preventDefault();
+                const code = document.getElementById('txtDeptCode').value.trim();
+                startAsyncMasterFetch(code);
+            }
+            // F8キー (keyCode=119) でファンクションキー動作を検証
+            else if (e.key === 'F8' || e.keyCode === 119) {
+                e.preventDefault();
+                document.getElementById('keyTestResult').innerText = 'F8ショートカット発火成功 (keyCode=119)';
+            }
+        }
+
+        function startAsyncMasterFetch(code) {
+            const statusEl = document.getElementById('netStatus');
+            const nameEl   = document.getElementById('txtDeptName');
+
+            statusEl.style.color = '#d97706';
+            statusEl.innerText   = 'Ajax通信中... (約1.2秒)';
+            nameEl.value         = '通信中...';
+
+            const resolvedName = deptMaster[code] || ('未登録所属 (コード:' + code + ')');
+            const payloadJson  = JSON.stringify({ code: code, name: resolvedName });
+            const dataUri      = 'data:application/json;charset=utf-8,' + encodeURIComponent(payloadJson);
+
+            // file:/// 環境でも動作する Data URI への fetch と 1200ms のサーバー応答遅延を結合
+            window.fetch(dataUri)
+                .then(r => r.json())
+                .then(data => {
+                    return new Promise(resolve => {
+                        setTimeout(() => resolve(data), 1200);
+                    });
+                })
+                .then(data => {
+                    nameEl.value         = data.name;
+                    statusEl.style.color = '#15803d';
+                    statusEl.innerText   = '通信完了 (200 OK)';
+                })
+                .catch(err => {
+                    statusEl.style.color = '#dc2626';
+                    statusEl.innerText   = '通信エラー: ' + err.message;
+                });
+        }
+    </script>
+</body>
+</html>

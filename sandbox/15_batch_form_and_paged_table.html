@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>15. v304拡張機能検証 (一括フォーム入力 Set-WebFormBatch / 自動ページめくり Export-WebPagedTableToCsv)</title>
+    <style>
+        body { font-family: "Meiryo", sans-serif; margin: 12px 20px; line-height: 1.45; color: #333; background-color: #f5f5f5; }
+        .container { max-width: 920px; margin: 0 auto 14px auto; padding: 14px 22px; border: 1px solid #ddd; border-radius: 8px; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.04); }
+        h2 { margin: 0 0 8px 0; font-size: 15.5px; color: #1e3a8a; border-left: 5px solid #0078d4; padding-left: 10px; }
+        p.desc { margin: 0 0 10px 0; font-size: 12.5px; color: #555; }
+        .grid-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; background: #f8fafc; padding: 12px 16px; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 13px; }
+        .form-item { display: flex; align-items: center; }
+        .form-item label { width: 145px; font-weight: bold; color: #1e293b; font-size: 12.5px; }
+        .form-item input[type="text"], .form-item select { flex: 1; padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12.5px; font-family: inherit; }
+        .status-bar { margin-top: 8px; padding: 6px 12px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 4px; font-size: 12.5px; font-weight: bold; color: #15803d; }
+        table.data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 6px; }
+        table.data-table th, table.data-table td { border: 1px solid #cbd5e1; padding: 5px 10px; text-align: left; }
+        table.data-table th { background-color: #1e3a8a; color: #fff; }
+        table.data-table tr:nth-child(even) { background-color: #f8fafc; }
+        .pager-bar { margin-top: 8px; display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
+        button.btn-page { padding: 5px 14px; background: #0078d4; color: #fff; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; }
+        button.btn-page:disabled { background: #cbd5e1; color: #64748b; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+
+    <!-- [セクション1] 複数フォーム項目の一括高速入力 (Set-WebFormBatch) -->
+
+    <div class="container">
+        <h2>1. 複数フォーム項目の一括高速入力 (Set-WebFormBatch)</h2>
+        <p class="desc">
+            2層構造和暦日付（<code>#dsp_</code> + <code>hidden</code>）、<code>readonly</code> ペア要素、テキスト、プルダウン、チェックボックスの計6項目を1回のJSONコマンドで一括入力・確定します。
+        </p>
+        <div class="grid-form">
+            <div class="form-item">
+                <label>① 開始日 (DateTag):</label>
+                <input type="text" id="dsp_IP999SC~tfdKaisiBi" value="令和08年11月01日" orgvalue="令和08年11月01日" missdate="false" style="background:#FFE6ED;">
+                <input type="hidden" name="IP999SC~tfdKaisiBi" id="IP999SC~tfdKaisiBi" value="5081101">
+            </div>
+            <div class="form-item">
+                <label>② 終了日 (ROペア):</label>
+                <input type="text" id="dsp_IP999SC~tfdSyuryoBi" value="令和08年11月01日" orgvalue="令和08年11月01日" readonly style="background:#e2e8f0;">
+                <input type="hidden" name="IP999SC~tfdSyuryoBi" id="IP999SC~tfdSyuryoBi" value="5081101">
+            </div>
+            <div class="form-item">
+                <label>③ 所属コード:</label>
+                <input type="text" id="txtBatchDept" value="" placeholder="例: 20010">
+            </div>
+            <div class="form-item">
+                <label>④ 会計区分 (Select):</label>
+                <select id="selBatchAccount">
+                    <option value="">選択してください</option>
+                    <option value="01">01: 一般会計</option>
+                    <option value="02">02: 特別会計</option>
+                </select>
+            </div>
+            <div class="form-item">
+                <label>⑤ 予算承認済 (Check):</label>
+                <input type="checkbox" id="chkBatchApproved"> <span style="margin-left:6px;">承認済のみ抽出</span>
+            </div>
+            <div class="form-item">
+                <label>⑥ 摘要キーワード:</label>
+                <input type="text" id="txtBatchNote" value="" placeholder="摘要を入力">
+            </div>
+        </div>
+        <div class="status-bar" id="batchFormSummary">
+            一括入力確認: 未入力
+        </div>
+    </div>
+
+    <!-- [セクション2] 複数ページWebテーブルの自動ページめくり＆一括結合抽出 (Export-WebPagedTableToCsv) -->
+    <div class="container">
+        <h2>2. 複数ページWebテーブルの自動ページめくり＆一括結合抽出 (Export-WebPagedTableToCsv)</h2>
+        <p class="desc">
+            全3ページ（計8件）の歳出伝票テーブルです。「次ページへ」をクリックすると非同期通信（<code>fetch</code> / 250ms遅延）でページが切り替わり、3ページ目でボタンが <code>disabled</code> になります。
+        </p>
+        <table id="tblPagedExpense" class="data-table">
+            <thead>
+                <tr>
+                    <th style="width:70px;">伝票No</th>
+                    <th style="width:120px;">所属名</th>
+                    <th>勘定科目</th>
+                    <th style="width:120px;">金額(円)</th>
+                    <th style="width:90px;">状態</th>
+                </tr>
+            </thead>
+            <tbody id="tblBody"></tbody>
+        </table>
+        <div class="pager-bar">
+            <span id="pageIndicator" style="font-weight:bold; color:#1e3a8a;">Page 1 / 3 (全8件)</span>
+            <div>
+                <button id="btnPrevPage" class="btn-page" onclick="changePage(-1);" disabled>◀ 前ページ</button>
+                <button id="btnNextPage" class="btn-page" onclick="changePage(1);">次ページへ ▶</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // フォーム変更時にサマリーバーを自動更新する。
+        function updateFormSummary() {
+            const kaisiDsp = document.getElementById('dsp_IP999SC~tfdKaisiBi').value;
+            const kaisiHid = document.getElementById('IP999SC~tfdKaisiBi').value;
+            const syuryoDsp = document.getElementById('dsp_IP999SC~tfdSyuryoBi').value;
+            const syuryoHid = document.getElementById('IP999SC~tfdSyuryoBi').value;
+            const dept = document.getElementById('txtBatchDept').value;
+            const acc = document.getElementById('selBatchAccount').value;
+            const chk = document.getElementById('chkBatchApproved').checked;
+            const note = document.getElementById('txtBatchNote').value;
+            document.getElementById('batchFormSummary').innerText =
+                '開始=' + kaisiDsp + '(' + kaisiHid + ') | 終了=' + syuryoDsp + '(' + syuryoHid + ') | 所属=' + dept + ' | 会計=' + acc + ' | 承認=' + chk + ' | 摘要=' + note;
+        }
+        document.querySelectorAll('input, select').forEach(el => {
+            el.addEventListener('change', updateFormSummary);
+            el.addEventListener('blur', updateFormSummary);
+        });
+
+        // 全3ページ分のテーブルデータ定義（計8行）
+        const pagesData = [
+            [
+                ['079301', '経営課', '消耗品費', '12,500', '○'],
+                ['079302', '経営課', '通信運搬費', '8,400', '○'],
+                ['079303', '防災課', '備品購入費', '145,000', '○']
+            ],
+            [
+                ['079304', '防災課', '燃料費', '32,000', '○'],
+                ['079305', '財政課', '印刷製本費', '64,000', '○'],
+                ['079306', '財政課', '委託料', '550,000', '○']
+            ],
+            [
+                ['079307', '市民課', '郵便料', '19,800', '○'],
+                ['079308', '教育総務課', '修繕料', '210,000', '○']
+            ]
+        ];
+
+        let currentPage = 1;
+
+        function renderTableRows(pageIdx) {
+            const tbody = document.getElementById('tblBody');
+            tbody.innerHTML = '';
+            const rows = pagesData[pageIdx - 1] || [];
+            for (let i = 0; i < rows.length; i++) {
+                const tr = document.createElement('tr');
+                for (let c = 0; c < rows[i].length; c++) {
+                    const td = document.createElement('td');
+                    td.innerText = rows[i][c];
+                    tr.appendChild(td);
+                }
+                tbody.appendChild(tr);
+            }
+            document.getElementById('pageIndicator').innerText = 'Page ' + pageIdx + ' / ' + pagesData.length + ' (全8件)';
+            document.getElementById('btnPrevPage').disabled = (pageIdx <= 1);
+            document.getElementById('btnNextPage').disabled = (pageIdx >= pagesData.length);
+        }
+
+        function changePage(delta) {
+            const nextP = currentPage + delta;
+            if (nextP < 1 || nextP > pagesData.length) return;
+            const dummyUri = 'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify({ page: nextP }));
+
+            // 非同期通信(fetch + 250ms遅延)でページ切り替えをシミュレートする。
+            window.fetch(dummyUri)
+                .then(r => r.json())
+                .then(d => new Promise(res => setTimeout(() => res(d), 250)))
+                .then(d => {
+                    currentPage = d.page;
+                    renderTableRows(currentPage);
+                });
+        }
+
+        // 初期表示（1ページ目）
+        renderTableRows(1);
+    </script>
+</body>
+</html>

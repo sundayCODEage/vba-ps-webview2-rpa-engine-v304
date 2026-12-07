@@ -1,0 +1,36 @@
+### Markdown ドキュメント バッククォート記法ルール
+
+以下の規約に従って Markdown 文書のバッククォート（`` ` ``）表記を統一し、修正箇所を Diff 形式で提示してください。
+
+#### 【基本ルール】
+1. **ルール1（関数名は表外でバッククォート不使用）**
+   * 本文および見出し（`###` / `####`）では、関数名・コマンド名・マクロ名・メソッド名にバッククォートを使用しない。
+     * 対象例：PowerShell コマンド（Invoke-WebClick 等）、VBA マクロ・メソッド（StartEngine, Test_Run0_Sandbox 等）、JS/Win32 API メソッド（window.open, window.close, fetch(), focus(), blur(), element.click(), SetCursorPos 等）。
+   * 複数関数を並べる際の区切りとして `` `/` `` を使っている箇所は意図的な表現のため維持する。
+   * 見出し行（`###` / `####`）には原則バッククォートを使用しない。
+
+2. **ルール2（表内での使用は許容）**
+   * Markdown テーブル内の既存表現（関数名のバッククォート有無や、セレクタ専用列のプレーン表示等）は概ね現状を維持する。
+   * ただし表内でも、バッククォートの位置ズレ（例：`` readyState=`complete` `` → `` `readyState=complete` ``）や日本語の巻き込み（例：`` `input/a等` `` → `` `input`, `a` 等 ``）は修正する。
+
+3. **ルール3（識別子・コード要素はバッククォートで囲う）**
+   * 以下のカテゴリは本文・表内を問わずバッククォートで囲う。
+     * **HTML要素タグ：** `<input>`, `<select>`, `<span>`, `<embed>`, `<canvas>`, `<slot>` 等
+     * **CSSセレクタ / XPath：** `#login-button`, `.submit-btn`, `input[name='username']`, `//a[contains(., 'ニュース')]`, `XPATH:` 等
+     * **CSSプロパティ・条件式：** `display: none`, `visibility: hidden`, `opacity: 0; width: 0; height: 0;`, `position: fixed`, `readyState === 'complete'` 等
+     * **変数名・引数名・プロパティ・イベント名：** `$TimeoutSec`, `$global:Tabs`, `Loop_TimeoutSec`, `_rpaDialogConfig`, `layout.bounds`, `boundingBox`, `UsePointReverse`, `FileName`, `window.opener`, `keydown`, `mousemove` 等
+     * **設定値・リテラル・プロトコル：** `True` / `False`, `"True"` / `"False"`, `Accept` / `Dismiss`, `readonly`, `disabled`, `hidden`, `file://`, `https://...`, `.crdownload`, `#ffffcc` 等
+     * **通信シグナル・UIボタン・識別マーカー：** `[RESULT]`, `[SUCCESS]`, `[ERROR]`, `[TEST]`, `[PointReverse]`, `P01`, `*Frame要素` 等
+     * **ファイル名・フォルダ名：** `Ps_Engine_Core_v304.ps1`, `Mod_TestDevTools.bas`, `08_robust_dom.html`, `Logs`, `UserData/EBWebView` 等
+
+4. **特例（JS組み込みダイアログ種別キーワード）**
+   * `alert` / `confirm` / `prompt`（および `window.alert`）は、関数ではなく「ダイアログ種別を示すキーワード」とみなし、**本文・表内ではバッククォートで囲う**。
+   * ただし見出し（`#### 7.4 ...` 等）では基本ルール通りバッククォートを外す。
+
+#### 【構文チェック基準】
+* バッククォート内部の先頭・末尾に不要な空白を入れない（NG: `` ` file://` `` / `` `_rpaDialogConfig ` ``）。
+* 句読点や日本語（「、」「等」「含む」）をバッククォート内部に巻き込まない（NG: `` `、Accept/Dismiss` `` / `` `F1〜F12等` ``）。
+* コードブロック外の全行でバッククォートの開閉数（偶数）を検証する。
+* 実行時間（ms / 秒）の実測値差は、明らかな単位ミス・転記誤り以外は修正対象外とする。
+
+
